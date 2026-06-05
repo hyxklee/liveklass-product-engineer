@@ -16,13 +16,13 @@ import java.time.LocalDateTime
 @Table(name = "course")
 class Course private constructor(
     title: String,
-    description: String,
+    description: String? = null,
     price: Long,
     creatorId: Long,
     capacity: Int,
     status: CourseStatus,
-    startDate: LocalDateTime,
-    endDate: LocalDateTime,
+    startAt: LocalDateTime,
+    endAt: LocalDateTime,
 ) : BaseEntity() {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -35,7 +35,7 @@ class Course private constructor(
         private set
 
     @Column(name = "description", columnDefinition = "TEXT", nullable = true)
-    var description: String = description
+    var description: String? = description
         private set
 
     @Column(name = "price", nullable = false)
@@ -70,31 +70,57 @@ class Course private constructor(
      * 수강 시작일
      */
     @Column(name = "start_at", nullable = false)
-    var startAt: LocalDateTime = startDate
+    var startAt: LocalDateTime = startAt
         private set
 
     /**
      * 수강 종료일
      */
     @Column(name = "end_at", nullable = false)
-    var endAt: LocalDateTime = endDate
+    var endAt: LocalDateTime = endAt
         private set
+
+    fun open() {
+        require(status == CourseStatus.DRAFT) { "DRAFT 상태에서만 모집을 시작할 수 있습니다." }
+        this.status = CourseStatus.OPEN
+    }
+
+    fun close() {
+        require(status == CourseStatus.OPEN) { "OPEN 상태에서만 모집을 마감할 수 있습니다." }
+        this.status = CourseStatus.CLOSED
+    }
+
+    fun enroll() {
+        require(status == CourseStatus.OPEN) { "모집 중인 강의만 신청할 수 있습니다." }
+        require(enrolledCount < capacity) { "정원이 초과되었습니다." }
+        this.enrolledCount += 1
+    }
+
+    fun cancelEnrollment() {
+        require(enrolledCount > 0) { "취소할 수강 인원이 없습니다." }
+        this.enrolledCount -= 1
+    }
+
+    fun validateOwner(creatorId: Long) {
+        require(creatorId > 0) { "크리에이터 ID는 0보다 커야합니다." }
+        require(this.creatorId == creatorId) { "강의 소유자만 접근할 수 있습니다." }
+    }
 
     companion object {
         fun create(
             title: String,
-            description: String,
+            description: String? = null,
             price: Long,
             creatorId: Long,
             capacity: Int,
-            startDate: LocalDateTime,
-            endDate: LocalDateTime,
+            startAt: LocalDateTime,
+            endAt: LocalDateTime,
         ): Course {
             require(title.isNotBlank()) { "강의 제목은 비어 있을 수 없습니다." }
             require(creatorId > 0) { "크리에이터 ID는 0보다 커야합니다." }
             require(capacity > 0) { "정원은 0보다 커야합니다." }
             require(price >= 0) { "가격은 0보다 작을 수 없습니다." }
-            require(!startDate.isAfter(endDate)) { "수강 시작일은 수강 종료일보다 이전이어야 합니다." }
+            require(!startAt.isAfter(endAt)) { "수강 시작일은 수강 종료일보다 이전이어야 합니다." }
             return Course(
                 title = title,
                 description = description,
@@ -102,8 +128,8 @@ class Course private constructor(
                 creatorId = creatorId,
                 capacity = capacity,
                 status = CourseStatus.DRAFT,
-                startDate = startDate,
-                endDate = endDate,
+                startAt = startAt,
+                endAt = endAt,
             )
         }
     }
