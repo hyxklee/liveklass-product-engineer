@@ -10,11 +10,31 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
+import jakarta.persistence.Index
 import jakarta.persistence.Table
+import jakarta.persistence.UniqueConstraint
 import java.time.LocalDateTime
 
 @Entity
-@Table(name = "enrollment")
+@Table(
+    name = "enrollment",
+    uniqueConstraints = [
+        UniqueConstraint(
+            name = "uk_enrollment_course_classmate",
+            columnNames = ["course_id", "classmate_id"],
+        ),
+    ],
+    indexes = [
+        Index(
+            name = "idx_enrollment_classmate_status_id",
+            columnList = "classmate_id, status, enrollment_id",
+        ),
+        Index(
+            name = "idx_enrollment_course_status_id",
+            columnList = "course_id, status, enrollment_id",
+        ),
+    ],
+)
 class Enrollment private constructor(
     courseId: Long,
     classmateId: Long,

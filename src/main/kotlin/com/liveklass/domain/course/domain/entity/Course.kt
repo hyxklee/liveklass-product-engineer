@@ -9,11 +9,24 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
+import jakarta.persistence.Index
 import jakarta.persistence.Table
 import java.time.LocalDateTime
 
 @Entity
-@Table(name = "course")
+@Table(
+    name = "course",
+    indexes = [
+        Index(
+            name = "idx_course_status_id",
+            columnList = "status, course_id",
+        ),
+        Index(
+            name = "idx_course_creator_status_id",
+            columnList = "creator_id, status, course_id",
+        ),
+    ],
+)
 class Course private constructor(
     title: String,
     description: String? = null,
