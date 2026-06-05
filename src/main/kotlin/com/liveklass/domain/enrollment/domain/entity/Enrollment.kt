@@ -1,6 +1,7 @@
 package com.liveklass.domain.enrollment.domain.entity
 
 import com.liveklass.domain.enrollment.domain.enums.EnrollmentStatus
+import com.liveklass.domain.enrollment.domain.policy.EnrollmentCancellationPolicy
 import com.liveklass.global.common.entity.BaseEntity
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -45,6 +46,27 @@ class Enrollment private constructor(
     @Column(name = "cancelled_at")
     var cancelledAt: LocalDateTime? = null
         private set
+
+    fun confirm(now: LocalDateTime) {
+        require(status == EnrollmentStatus.PENDING) { "결제 대기 상태만 확정할 수 있습니다." }
+        this.status = EnrollmentStatus.CONFIRMED
+        this.confirmedAt = now
+    }
+
+    fun cancel(now: LocalDateTime) {
+        require(EnrollmentCancellationPolicy.isCancellable(status, confirmedAt, now)) {
+            "현재 상태에서 취소할 수 없습니다."
+        }
+        this.status = EnrollmentStatus.CANCELLED
+        this.cancelledAt = now
+    }
+
+    fun reEnroll() {
+        require(status == EnrollmentStatus.CANCELLED) { "취소된 신청만 재신청할 수 있습니다." }
+        this.status = EnrollmentStatus.PENDING
+        this.confirmedAt = null
+        this.cancelledAt = null
+    }
 
     companion object {
         fun create(
