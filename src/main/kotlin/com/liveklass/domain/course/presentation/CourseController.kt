@@ -3,6 +3,7 @@ package com.liveklass.domain.course.presentation
 import com.liveklass.domain.course.application.dto.request.CourseCreateRequest
 import com.liveklass.domain.course.application.dto.response.CourseCreateResponse
 import com.liveklass.domain.course.application.dto.response.CourseDetailResponse
+import com.liveklass.domain.course.application.dto.response.CourseEnrollmentResponse
 import com.liveklass.domain.course.application.dto.response.CourseStatusResponse
 import com.liveklass.domain.course.application.dto.response.CourseSummaryResponse
 import com.liveklass.domain.course.application.usecase.command.CloseCourseUseCase
@@ -10,6 +11,7 @@ import com.liveklass.domain.course.application.usecase.command.CreateCourseUseCa
 import com.liveklass.domain.course.application.usecase.command.OpenCourseUseCase
 import com.liveklass.domain.course.application.usecase.query.GetCourseQueryService
 import com.liveklass.domain.course.domain.enums.CourseStatus
+import com.liveklass.domain.enrollment.domain.enums.EnrollmentStatus
 import com.liveklass.global.common.response.CommonResponse
 import com.liveklass.global.common.response.PageResponse
 import jakarta.validation.Valid
@@ -93,5 +95,23 @@ class CourseController(
             .body(CommonResponse.success(CourseResponseCode.COURSE_CLOSED, response))
     }
 
-    // 강의별 수강생 목록 조회 (크리에이터 전용)
+    @GetMapping("/{courseId}/enrollments")
+    fun getCourseEnrollments(
+        @PathVariable courseId: Long,
+        @RequestParam creatorId: Long,
+        @RequestParam(required = false) status: EnrollmentStatus?,
+        @PageableDefault(size = 20, sort = ["id"], direction = Sort.Direction.DESC) pageable: Pageable,
+    ): ResponseEntity<CommonResponse<PageResponse<CourseEnrollmentResponse>>> {
+        val response =
+            getCourseQueryService.getCourseEnrollments(
+                courseId = courseId,
+                creatorId = creatorId,
+                status = status,
+                pageable = pageable,
+            )
+
+        return ResponseEntity
+            .status(CourseResponseCode.COURSE_ENROLLMENTS_FETCHED.status)
+            .body(CommonResponse.success(CourseResponseCode.COURSE_ENROLLMENTS_FETCHED, response))
+    }
 }

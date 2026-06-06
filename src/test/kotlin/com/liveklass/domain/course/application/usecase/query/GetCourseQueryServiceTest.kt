@@ -1,8 +1,10 @@
 package com.liveklass.domain.course.application.usecase.query
 
+import com.liveklass.domain.classmate.domain.repository.ClassmateReader
 import com.liveklass.domain.course.application.exception.CourseNotFoundException
 import com.liveklass.domain.course.domain.enums.CourseStatus
 import com.liveklass.domain.course.domain.repository.CourseRepository
+import com.liveklass.domain.enrollment.domain.repository.EnrollmentReader
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.clearMocks
@@ -16,10 +18,12 @@ import java.util.Optional
 class GetCourseQueryServiceTest :
     DescribeSpec({
         val courseRepository = mockk<CourseRepository>()
-        val queryService = GetCourseQueryService(courseRepository)
+        val classmateReader = mockk<ClassmateReader>()
+        val enrollmentReader = mockk<EnrollmentReader>()
+        val queryService = GetCourseQueryService(courseRepository, classmateReader, enrollmentReader)
 
         beforeTest {
-            clearMocks(courseRepository)
+            clearMocks(courseRepository, classmateReader, enrollmentReader)
         }
 
         describe("getDetail") {
