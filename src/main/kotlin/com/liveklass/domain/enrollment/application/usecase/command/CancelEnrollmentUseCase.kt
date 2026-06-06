@@ -24,9 +24,8 @@ class CancelEnrollmentUseCase(
         classmateId: Long,
     ): EnrollmentStatusResponse {
         val enrollment =
-            enrollmentRepository.findById(enrollmentId).orElseThrow {
-                EnrollmentNotFoundException()
-            }
+            enrollmentRepository.findByIdWithLock(enrollmentId)
+                ?: throw EnrollmentNotFoundException()
 
         enrollment.validateOwnerOrThrow(classmateId)
 
@@ -34,6 +33,7 @@ class CancelEnrollmentUseCase(
         if (enrollment.isCancelled()) {
             throw InvalidEnrollmentStateTransitionException()
         }
+
         if (!enrollment.isCancellable(now)) {
             throw CancellationPeriodExpiredException()
         }
