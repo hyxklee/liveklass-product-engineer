@@ -1,0 +1,58 @@
+package com.liveklass.domain.course.application.usecase.query
+
+import com.liveklass.domain.course.application.exception.CourseNotFoundException
+import com.liveklass.domain.course.domain.enums.CourseStatus
+import com.liveklass.domain.course.domain.repository.CourseRepository
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.DescribeSpec
+import io.mockk.clearMocks
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.PageRequest
+import java.util.Optional
+
+class GetCourseQueryServiceTest :
+    DescribeSpec({
+        val courseRepository = mockk<CourseRepository>()
+        val queryService = GetCourseQueryService(courseRepository)
+
+        beforeTest {
+            clearMocks(courseRepository)
+        }
+
+        describe("getDetail") {
+            it("강의가 없으면 예외를 던진다") {
+                every { courseRepository.findById(1L) } returns Optional.empty()
+
+                shouldThrow<CourseNotFoundException> {
+                    queryService.getDetail(courseId = 1L)
+                }
+            }
+        }
+
+        describe("getCourses") {
+            it("상태가 주어지면 findAllByStatus를 호출한다") {
+                val pageable = PageRequest.of(0, 20)
+                every {
+                    courseRepository.findAllByStatus(CourseStatus.OPEN, pageable)
+                } returns Page.empty(pageable)
+
+                queryService.getCourses(status = CourseStatus.OPEN, pageable = pageable)
+
+                verify(exactly = 1) { courseRepository.findAllByStatus(CourseStatus.OPEN, pageable) }
+                verify(exactly = 0) { courseRepository.findAll(pageable) }
+            }
+
+            it("상태가 없으면 findAll을 호출한다") {
+                val pageable = PageRequest.of(0, 20)
+                every { courseRepository.findAll(pageable) } returns Page.empty(pageable)
+
+                queryService.getCourses(status = null, pageable = pageable)
+
+                verify(exactly = 1) { courseRepository.findAll(pageable) }
+                verify(exactly = 0) { courseRepository.findAllByStatus(any(), any()) }
+            }
+        }
+    })
