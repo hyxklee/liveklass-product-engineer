@@ -1,6 +1,7 @@
 package com.liveklass.domain.course.domain.entity
 
 import com.liveklass.domain.course.domain.enums.CourseStatus
+import com.liveklass.domain.course.fixture.CourseTestFixture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
@@ -36,7 +37,7 @@ class CourseTest :
 
         "강의 제목은 비어 있을 수 없다" {
             shouldThrow<IllegalArgumentException> {
-                createCourse(
+                CourseTestFixture.createCourse(
                     title = " ",
                 )
             }
@@ -44,7 +45,7 @@ class CourseTest :
 
         "크리에이터 ID는 양수여야 한다" {
             shouldThrow<IllegalArgumentException> {
-                createCourse(
+                CourseTestFixture.createCourse(
                     creatorId = 0L,
                 )
             }
@@ -52,7 +53,7 @@ class CourseTest :
 
         "가격은 0보다 작을 수 없다" {
             shouldThrow<IllegalArgumentException> {
-                createCourse(
+                CourseTestFixture.createCourse(
                     price = -1L,
                 )
             }
@@ -60,7 +61,7 @@ class CourseTest :
 
         "정원은 0보다 커야 한다" {
             shouldThrow<IllegalArgumentException> {
-                createCourse(
+                CourseTestFixture.createCourse(
                     capacity = 0,
                 )
             }
@@ -68,7 +69,7 @@ class CourseTest :
 
         "수강 시작일은 종료일보다 이후일 수 없다" {
             shouldThrow<IllegalArgumentException> {
-                createCourse(
+                CourseTestFixture.createCourse(
                     startAt = LocalDateTime.of(2026, 8, 1, 10, 0),
                     endAt = LocalDateTime.of(2026, 7, 1, 10, 0),
                 )
@@ -77,7 +78,7 @@ class CourseTest :
 
         "DRAFT 상태 강의는 모집을 시작할 수 있다" {
             val course =
-                createCourse()
+                CourseTestFixture.createCourse()
 
             course.open()
 
@@ -86,7 +87,7 @@ class CourseTest :
 
         "DRAFT 상태가 아닌 강의는 모집을 시작할 수 없다" {
             val course =
-                createCourse()
+                CourseTestFixture.createCourse()
             course.open()
 
             shouldThrow<IllegalArgumentException> {
@@ -96,7 +97,7 @@ class CourseTest :
 
         "OPEN 상태 강의는 모집을 마감할 수 있다" {
             val course =
-                createCourse()
+                CourseTestFixture.createCourse()
             course.open()
 
             course.close()
@@ -106,7 +107,7 @@ class CourseTest :
 
         "OPEN 상태가 아닌 강의는 모집을 마감할 수 없다" {
             val course =
-                createCourse()
+                CourseTestFixture.createCourse()
 
             shouldThrow<IllegalArgumentException> {
                 course.close()
@@ -115,7 +116,7 @@ class CourseTest :
 
         "모집 중인 강의에 신청하면 현재 수강 인원이 1명 증가한다" {
             val course =
-                createCourse()
+                CourseTestFixture.createCourse()
             course.open()
 
             course.enroll()
@@ -125,7 +126,7 @@ class CourseTest :
 
         "모집 중이 아닌 강의에는 신청할 수 없다" {
             val course =
-                createCourse()
+                CourseTestFixture.createCourse()
 
             shouldThrow<IllegalArgumentException> {
                 course.enroll()
@@ -134,7 +135,7 @@ class CourseTest :
 
         "정원이 가득 찬 강의에는 신청할 수 없다" {
             val course =
-                createCourse(
+                CourseTestFixture.createCourse(
                     capacity = 1,
                 )
             course.open()
@@ -147,7 +148,7 @@ class CourseTest :
 
         "수강 신청을 취소하면 현재 수강 인원이 1명 감소한다" {
             val course =
-                createCourse()
+                CourseTestFixture.createCourse()
             course.open()
             course.enroll()
 
@@ -158,7 +159,7 @@ class CourseTest :
 
         "현재 수강 인원이 0명이면 수강 신청을 취소할 수 없다" {
             val course =
-                createCourse()
+                CourseTestFixture.createCourse()
 
             shouldThrow<IllegalArgumentException> {
                 course.cancelEnrollment()
@@ -167,14 +168,14 @@ class CourseTest :
 
         "강의 소유자 ID가 일치하면 검증에 성공한다" {
             val course =
-                createCourse()
+                CourseTestFixture.createCourse()
 
             course.validateOwner(1L)
         }
 
         "강의 소유자 ID가 일치하지 않으면 검증에 실패한다" {
             val course =
-                createCourse()
+                CourseTestFixture.createCourse()
 
             shouldThrow<IllegalArgumentException> {
                 course.validateOwner(2L)
@@ -183,29 +184,10 @@ class CourseTest :
 
         "검증 대상 크리에이터 ID는 양수여야 한다" {
             val course =
-                createCourse()
+                CourseTestFixture.createCourse()
 
             shouldThrow<IllegalArgumentException> {
                 course.validateOwner(0L)
             }
         }
     })
-
-private fun createCourse(
-    title: String = "Kotlin 마스터 클래스",
-    description: String = "Kotlin 기초부터 실전까지",
-    price: Long = 49_000L,
-    creatorId: Long = 1L,
-    capacity: Int = 30,
-    startAt: LocalDateTime = LocalDateTime.of(2026, 7, 1, 10, 0),
-    endAt: LocalDateTime = LocalDateTime.of(2026, 8, 1, 10, 0),
-): Course =
-    Course.create(
-        title = title,
-        description = description,
-        price = price,
-        creatorId = creatorId,
-        capacity = capacity,
-        startAt = startAt,
-        endAt = endAt,
-    )
