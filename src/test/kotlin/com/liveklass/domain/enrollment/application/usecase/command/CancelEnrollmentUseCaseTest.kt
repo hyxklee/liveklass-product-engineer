@@ -39,7 +39,7 @@ class CancelEnrollmentUseCaseTest :
 
         describe("execute") {
             it("수강신청이 존재하지 않으면 예외를 던진다") {
-                every { enrollmentRepository.findById(enrollmentId) } returns Optional.empty()
+                every { enrollmentRepository.findByIdWithLock(enrollmentId) } returns null
 
                 shouldThrow<EnrollmentNotFoundException> {
                     useCase.execute(enrollmentId, classmateId)
@@ -51,7 +51,7 @@ class CancelEnrollmentUseCaseTest :
             it("소유자가 아니면 예외를 던진다") {
                 val enrollment =
                     EnrollmentTestFixture.createEnrollment(courseId = courseId, classmateId = classmateId)
-                every { enrollmentRepository.findById(enrollmentId) } returns Optional.of(enrollment)
+                every { enrollmentRepository.findByIdWithLock(enrollmentId) } returns enrollment
 
                 shouldThrow<EnrollmentAccessDeniedException> {
                     useCase.execute(enrollmentId, classmateId = 999L)
@@ -65,7 +65,7 @@ class CancelEnrollmentUseCaseTest :
                     EnrollmentTestFixture
                         .createEnrollment(courseId = courseId, classmateId = classmateId)
                         .also { it.cancel(LocalDateTime.of(2026, 1, 2, 10, 0)) }
-                every { enrollmentRepository.findById(enrollmentId) } returns Optional.of(enrollment)
+                every { enrollmentRepository.findByIdWithLock(enrollmentId) } returns enrollment
 
                 shouldThrow<InvalidEnrollmentStateTransitionException> {
                     useCase.execute(enrollmentId, classmateId)
@@ -79,7 +79,7 @@ class CancelEnrollmentUseCaseTest :
                 openCourse.enroll()
                 val enrollment =
                     EnrollmentTestFixture.createEnrollment(courseId = courseId, classmateId = classmateId)
-                every { enrollmentRepository.findById(enrollmentId) } returns Optional.of(enrollment)
+                every { enrollmentRepository.findByIdWithLock(enrollmentId) } returns enrollment
                 every { courseReader.findByIdWithLock(courseId) } returns openCourse
 
                 val response = useCase.execute(enrollmentId, classmateId)
@@ -96,7 +96,7 @@ class CancelEnrollmentUseCaseTest :
                     EnrollmentTestFixture
                         .createEnrollment(courseId = courseId, classmateId = classmateId)
                         .also { it.confirm(LocalDateTime.of(2026, 6, 5, 10, 0)) }
-                every { enrollmentRepository.findById(enrollmentId) } returns Optional.of(enrollment)
+                every { enrollmentRepository.findByIdWithLock(enrollmentId) } returns enrollment
                 every { courseReader.findByIdWithLock(courseId) } returns openCourse
 
                 val response = useCase.execute(enrollmentId, classmateId)
@@ -112,7 +112,7 @@ class CancelEnrollmentUseCaseTest :
                     EnrollmentTestFixture
                         .createEnrollment(courseId = courseId, classmateId = classmateId)
                         .also { it.confirm(LocalDateTime.of(2026, 6, 2, 10, 0)) }
-                every { enrollmentRepository.findById(enrollmentId) } returns Optional.of(enrollment)
+                every { enrollmentRepository.findByIdWithLock(enrollmentId) } returns enrollment
 
                 shouldThrow<CancellationPeriodExpiredException> {
                     useCase.execute(enrollmentId, classmateId)
