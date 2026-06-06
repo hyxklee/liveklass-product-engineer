@@ -14,4 +14,6 @@ enum class EnrollmentErrorCode(
     CANCELLATION_PERIOD_EXPIRED(20203, HttpStatus.CONFLICT, "취소 가능 기간이 지났습니다."),
     INVALID_ENROLLMENT_STATE_TRANSITION(20204, HttpStatus.CONFLICT, "현재 상태에서 요청한 작업을 수행할 수 없습니다."),
     ENROLLMENT_ACCESS_DENIED(20205, HttpStatus.FORBIDDEN, "해당 수강신청에 대한 권한이 없습니다."),
+    CLASSMATE_NOT_FOUND(20206, HttpStatus.NOT_FOUND, "클래스메이트를 찾을 수 없습니다."),
+    COURSE_NOT_FOUND(20207, HttpStatus.NOT_FOUND, "강의를 찾을 수 없습니다."),
 }
