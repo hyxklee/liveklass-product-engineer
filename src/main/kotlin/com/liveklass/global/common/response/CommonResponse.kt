@@ -25,6 +25,23 @@ data class CommonResponse<T>(
                 data = null,
             )
 
+        fun <T> success(
+            responseCode: ResponseCodeInterface,
+            data: T,
+        ): CommonResponse<T> =
+            CommonResponse(
+                code = responseCode.code,
+                message = responseCode.message,
+                data = data,
+            )
+
+        fun success(responseCode: ResponseCodeInterface): CommonResponse<Void?> =
+            CommonResponse(
+                code = responseCode.code,
+                message = responseCode.message,
+                data = null,
+            )
+
         fun error(errorCode: ErrorCodeInterface): CommonResponse<Void?> =
             CommonResponse(
                 code = errorCode.code,
