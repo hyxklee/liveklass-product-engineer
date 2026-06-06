@@ -1,0 +1,15 @@
+package com.liveklass.domain.enrollment.presentation
+
+import com.liveklass.global.common.response.ResponseCodeInterface
+import org.springframework.http.HttpStatus
+
+enum class EnrollmentResponseCode(
+    override val code: Int,
+    override val status: HttpStatus,
+    override val message: String,
+) : ResponseCodeInterface {
+    ENROLLMENT_CREATED(10200, HttpStatus.CREATED, "수강신청이 접수되었습니다."),
+    ENROLLMENT_CONFIRMED(10201, HttpStatus.OK, "결제가 확정되었습니다."),
+    ENROLLMENT_CANCELLED(10202, HttpStatus.OK, "수강신청이 취소되었습니다."),
+    ENROLLMENT_LIST_FETCHED(10203, HttpStatus.OK, "수강신청 목록을 조회했습니다."),
+}
