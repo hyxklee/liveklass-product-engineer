@@ -3,7 +3,7 @@ package com.liveklass.domain.course.application.dto.response
 import com.liveklass.domain.course.domain.enums.CourseStatus
 import java.time.LocalDateTime
 
-data class CourseResponse(
+data class CourseDetailResponse(
     val courseId: Long,
     val creatorId: Long,
     val title: String,
