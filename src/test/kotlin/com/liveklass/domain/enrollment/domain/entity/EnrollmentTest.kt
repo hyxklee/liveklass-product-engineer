@@ -1,6 +1,7 @@
 package com.liveklass.domain.enrollment.domain.entity
 
 import com.liveklass.domain.enrollment.domain.enums.EnrollmentStatus
+import com.liveklass.domain.enrollment.fixture.EnrollmentTestFixture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
@@ -10,7 +11,7 @@ import java.time.LocalTime
 class EnrollmentTest :
     StringSpec({
         "수강신청을 생성하면 PENDING 상태와 대상 ID가 설정된다" {
-            val enrollment = createEnrollment()
+            val enrollment = EnrollmentTestFixture.createEnrollment()
 
             enrollment.courseId shouldBe 1L
             enrollment.classmateId shouldBe 2L
@@ -21,7 +22,7 @@ class EnrollmentTest :
 
         "강의 ID는 양수여야 한다" {
             shouldThrow<IllegalArgumentException> {
-                createEnrollment(
+                EnrollmentTestFixture.createEnrollment(
                     courseId = 0L,
                 )
             }
@@ -29,14 +30,14 @@ class EnrollmentTest :
 
         "클래스메이트 ID는 양수여야 한다" {
             shouldThrow<IllegalArgumentException> {
-                createEnrollment(
+                EnrollmentTestFixture.createEnrollment(
                     classmateId = 0L,
                 )
             }
         }
 
         "PENDING 상태의 수강신청은 결제를 확정할 수 있다" {
-            val enrollment = createEnrollment()
+            val enrollment = EnrollmentTestFixture.createEnrollment()
             val now = LocalDateTime.of(2026, 6, 5, 10, 0)
 
             enrollment.confirm(now)
@@ -46,7 +47,7 @@ class EnrollmentTest :
         }
 
         "CONFIRMED 상태의 수강신청은 다시 결제를 확정할 수 없다" {
-            val enrollment = createEnrollment()
+            val enrollment = EnrollmentTestFixture.createEnrollment()
             enrollment.confirm(LocalDateTime.of(2026, 6, 5, 10, 0))
 
             shouldThrow<IllegalArgumentException> {
@@ -55,7 +56,7 @@ class EnrollmentTest :
         }
 
         "PENDING 상태의 수강신청은 취소할 수 있다" {
-            val enrollment = createEnrollment()
+            val enrollment = EnrollmentTestFixture.createEnrollment()
             val now = LocalDateTime.of(2026, 6, 5, 10, 0)
 
             enrollment.cancel(now)
@@ -65,7 +66,7 @@ class EnrollmentTest :
         }
 
         "CONFIRMED 상태의 수강신청은 결제 확정일로부터 7일째 되는 날까지 취소할 수 있다" {
-            val enrollment = createEnrollment()
+            val enrollment = EnrollmentTestFixture.createEnrollment()
             val confirmedAt = LocalDateTime.of(2026, 6, 5, 10, 0)
             val cancelledAt = confirmedAt.toLocalDate().plusDays(7).atTime(LocalTime.MAX)
             enrollment.confirm(confirmedAt)
@@ -77,7 +78,7 @@ class EnrollmentTest :
         }
 
         "CONFIRMED 상태의 수강신청은 취소 가능 경계일 다음 날부터 취소할 수 없다" {
-            val enrollment = createEnrollment()
+            val enrollment = EnrollmentTestFixture.createEnrollment()
             val confirmedAt = LocalDateTime.of(2026, 6, 5, 10, 0)
             enrollment.confirm(confirmedAt)
 
@@ -90,7 +91,7 @@ class EnrollmentTest :
         }
 
         "CONFIRMED 상태의 수강신청은 확정 시각 이전에는 취소할 수 없다" {
-            val enrollment = createEnrollment()
+            val enrollment = EnrollmentTestFixture.createEnrollment()
             val confirmedAt = LocalDateTime.of(2026, 6, 5, 10, 0)
             enrollment.confirm(confirmedAt)
 
@@ -103,7 +104,7 @@ class EnrollmentTest :
         }
 
         "CANCELLED 상태의 수강신청은 재신청하면 PENDING으로 돌아가고 확정/취소 시각이 초기화된다" {
-            val enrollment = createEnrollment()
+            val enrollment = EnrollmentTestFixture.createEnrollment()
             enrollment.confirm(LocalDateTime.of(2026, 6, 5, 10, 0))
             enrollment.cancel(LocalDateTime.of(2026, 6, 6, 10, 0))
 
@@ -115,7 +116,7 @@ class EnrollmentTest :
         }
 
         "PENDING 상태의 수강신청은 재신청할 수 없다" {
-            val enrollment = createEnrollment()
+            val enrollment = EnrollmentTestFixture.createEnrollment()
 
             shouldThrow<IllegalArgumentException> {
                 enrollment.reEnroll()
@@ -123,7 +124,7 @@ class EnrollmentTest :
         }
 
         "CONFIRMED 상태의 수강신청은 재신청할 수 없다" {
-            val enrollment = createEnrollment()
+            val enrollment = EnrollmentTestFixture.createEnrollment()
             enrollment.confirm(LocalDateTime.of(2026, 6, 5, 10, 0))
 
             shouldThrow<IllegalArgumentException> {
@@ -131,12 +132,3 @@ class EnrollmentTest :
             }
         }
     })
-
-private fun createEnrollment(
-    courseId: Long = 1L,
-    classmateId: Long = 2L,
-): Enrollment =
-    Enrollment.create(
-        courseId = courseId,
-        classmateId = classmateId,
-    )
