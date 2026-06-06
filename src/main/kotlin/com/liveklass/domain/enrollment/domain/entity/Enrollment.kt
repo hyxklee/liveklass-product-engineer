@@ -67,8 +67,20 @@ class Enrollment private constructor(
     var cancelledAt: LocalDateTime? = null
         private set
 
+    fun isPending(): Boolean = status == EnrollmentStatus.PENDING
+
+    fun isCancelled(): Boolean = status == EnrollmentStatus.CANCELLED
+
+    fun isCancellable(now: LocalDateTime): Boolean =
+        EnrollmentCancellationPolicy.isCancellable(status, confirmedAt, now)
+
+    fun validateOwner(classmateId: Long) {
+        require(classmateId > 0) { "클래스메이트 ID는 0보다 커야합니다." }
+        require(this.classmateId == classmateId) { "수강신청 소유자만 접근할 수 있습니다." }
+    }
+
     fun confirm(now: LocalDateTime) {
-        require(status == EnrollmentStatus.PENDING) { "결제 대기 상태만 확정할 수 있습니다." }
+        require(isPending()) { "결제 대기 상태만 확정할 수 있습니다." }
         this.status = EnrollmentStatus.CONFIRMED
         this.confirmedAt = now
     }

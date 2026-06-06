@@ -13,6 +13,7 @@ import jakarta.persistence.Index
 import jakarta.persistence.Table
 import java.time.LocalDateTime
 
+// TODO: Class로 도메인 명칭 수정
 @Entity
 @Table(
     name = "course",
@@ -103,9 +104,13 @@ class Course private constructor(
         this.status = CourseStatus.CLOSED
     }
 
+    fun isOpen(): Boolean = status == CourseStatus.OPEN
+
+    fun isFull(): Boolean = enrolledCount >= capacity
+
     fun enroll() {
-        require(status == CourseStatus.OPEN) { "모집 중인 강의만 신청할 수 있습니다." }
-        require(enrolledCount < capacity) { "정원이 초과되었습니다." }
+        require(isOpen()) { "모집 중인 강의만 신청할 수 있습니다." }
+        require(!isFull()) { "정원이 초과되었습니다." }
         this.enrolledCount += 1
     }
 
