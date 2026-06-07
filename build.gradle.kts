@@ -51,6 +51,8 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-mysql")
 
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.3")
 }
 
 kotlin {
