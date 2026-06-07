@@ -16,4 +16,6 @@ enum class EnrollmentErrorCode(
     ENROLLMENT_ACCESS_DENIED(20205, HttpStatus.FORBIDDEN, "해당 수강신청에 대한 권한이 없습니다."),
     CLASSMATE_NOT_FOUND(20206, HttpStatus.NOT_FOUND, "클래스메이트를 찾을 수 없습니다."),
     COURSE_NOT_FOUND(20207, HttpStatus.NOT_FOUND, "강의를 찾을 수 없습니다."),
+    WAITLIST_NOT_FOUND(20208, HttpStatus.NOT_FOUND, "대기열을 찾을 수 없습니다."),
+    WAITLIST_ACCESS_DENIED(20209, HttpStatus.FORBIDDEN, "해당 대기열에 대한 권한이 없습니다."),
 }
