@@ -12,4 +12,7 @@ enum class EnrollmentResponseCode(
     ENROLLMENT_CONFIRMED(10201, HttpStatus.OK, "결제가 확정되었습니다."),
     ENROLLMENT_CANCELLED(10202, HttpStatus.OK, "수강신청이 취소되었습니다."),
     ENROLLMENT_LIST_FETCHED(10203, HttpStatus.OK, "수강신청 목록을 조회했습니다."),
+    WAITLIST_REGISTERED(10204, HttpStatus.CREATED, "대기열에 등록되었습니다."),
+    WAITLIST_LIST_FETCHED(10205, HttpStatus.OK, "대기열 목록을 조회했습니다."),
+    WAITLIST_CANCELLED(10206, HttpStatus.OK, "대기열에서 이탈했습니다."),
 }

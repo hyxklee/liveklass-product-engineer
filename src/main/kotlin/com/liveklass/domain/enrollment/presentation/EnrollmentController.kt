@@ -1,7 +1,7 @@
 package com.liveklass.domain.enrollment.presentation
 
 import com.liveklass.domain.enrollment.application.dto.request.EnrollmentCreateRequest
-import com.liveklass.domain.enrollment.application.dto.response.EnrollmentCreateResponse
+import com.liveklass.domain.enrollment.application.dto.response.EnrollmentCreateResult
 import com.liveklass.domain.enrollment.application.dto.response.EnrollmentResponse
 import com.liveklass.domain.enrollment.application.dto.response.EnrollmentStatusResponse
 import com.liveklass.domain.enrollment.application.usecase.command.CancelEnrollmentUseCase
@@ -39,13 +39,20 @@ class EnrollmentController(
     fun create(
         @RequestParam @Positive classmateId: Long,
         @RequestBody @Valid request: EnrollmentCreateRequest,
-    ): ResponseEntity<CommonResponse<EnrollmentCreateResponse>> {
-        val response = createEnrollmentUseCase.execute(classmateId, request)
+    ): ResponseEntity<CommonResponse<*>> =
+        when (val result = createEnrollmentUseCase.execute(classmateId, request)) {
+            is EnrollmentCreateResult.Enrolled -> {
+                ResponseEntity
+                    .status(EnrollmentResponseCode.ENROLLMENT_CREATED.status)
+                    .body(CommonResponse.success(EnrollmentResponseCode.ENROLLMENT_CREATED, result.response))
+            }
 
-        return ResponseEntity
-            .status(EnrollmentResponseCode.ENROLLMENT_CREATED.status)
-            .body(CommonResponse.success(EnrollmentResponseCode.ENROLLMENT_CREATED, response))
-    }
+            is EnrollmentCreateResult.Waitlisted -> {
+                ResponseEntity
+                    .status(EnrollmentResponseCode.WAITLIST_REGISTERED.status)
+                    .body(CommonResponse.success(EnrollmentResponseCode.WAITLIST_REGISTERED, result.response))
+            }
+        }
 
     @PatchMapping("/{enrollmentId}/confirm")
     fun confirm(
