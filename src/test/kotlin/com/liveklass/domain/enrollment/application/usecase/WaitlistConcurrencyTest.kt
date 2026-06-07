@@ -73,6 +73,44 @@ class WaitlistConcurrencyTest(
         fun waitlistCount(courseId: Long): Long =
             waitlistRepository.findAll().count { it.courseId == courseId }.toLong()
 
+        fun buildEnrollTask(
+            classmateId: Long,
+            courseId: Long,
+            counters: EnrollCounters,
+        ): () -> Unit =
+            {
+                try {
+                    when (createEnrollmentUseCase.execute(classmateId, EnrollmentCreateRequest(courseId))) {
+                        is EnrollmentCreateResult.Enrolled -> counters.enrolled.incrementAndGet()
+                        is EnrollmentCreateResult.Waitlisted -> counters.waitlisted.incrementAndGet()
+                    }
+                } catch (e: DuplicateActiveEnrollmentException) {
+                    counters.duplicate.incrementAndGet()
+                } catch (e: DataIntegrityViolationException) {
+                    counters.dataIntegrity.incrementAndGet()
+                } catch (e: PessimisticLockingFailureException) {
+                    counters.lockFail.incrementAndGet()
+                } catch (e: Exception) {
+                    counters.unexpected.incrementAndGet()
+                }
+            }
+
+        fun buildCancelTask(
+            enrollmentId: Long,
+            classmateId: Long,
+            counters: CancelCounters,
+        ): () -> Unit =
+            {
+                try {
+                    cancelEnrollmentUseCase.execute(enrollmentId, classmateId)
+                    counters.success.incrementAndGet()
+                } catch (e: PessimisticLockingFailureException) {
+                    counters.lockFail.incrementAndGet()
+                } catch (e: Exception) {
+                    counters.unexpected.incrementAndGet()
+                }
+            }
+
         fun runSimultaneously(
             tasks: List<() -> Unit>,
             doneTimeoutSec: Long = 60,
@@ -114,37 +152,24 @@ class WaitlistConcurrencyTest(
                 initialIds.forEach { createEnrollmentUseCase.execute(it, EnrollmentCreateRequest(courseId)) }
                 reloadCourse(courseId).enrolledCount shouldBe capacity
 
-                val enrolled = AtomicInteger()
-                val waitlisted = AtomicInteger()
-                val unexpected = AtomicInteger()
-
-                val tasks: List<() -> Unit> =
-                    newIds.map { cid ->
-                        {
-                            try {
-                                when (createEnrollmentUseCase.execute(cid, EnrollmentCreateRequest(courseId))) {
-                                    is EnrollmentCreateResult.Enrolled -> enrolled.incrementAndGet()
-                                    is EnrollmentCreateResult.Waitlisted -> waitlisted.incrementAndGet()
-                                }
-                                Unit
-                            } catch (e: Exception) {
-                                unexpected.incrementAndGet()
-                            }
-                        }
-                    }
+                val counters = EnrollCounters()
+                val tasks = newIds.map { buildEnrollTask(it, courseId, counters) }
 
                 runSimultaneously(tasks)
 
-                unexpected.get() shouldBe 0
-                enrolled.get() shouldBe 0
-                waitlisted.get() shouldBe attempts
+                counters.unexpected.get() shouldBe 0
+                counters.duplicate.get() shouldBe 0
+                counters.dataIntegrity.get() shouldBe 0
+                counters.lockFail.get() shouldBe 0
+                counters.enrolled.get() shouldBe 0
+                counters.waitlisted.get() shouldBe attempts
                 reloadCourse(courseId).enrolledCount shouldBe capacity
-                activeEnrollmentCount(courseId) shouldBe capacity.toLong()
+                activeEnrollmentCount(courseId) shouldBe capacity
 
                 val positions = waitlistRepository.findAll().filter { it.courseId == courseId }.map { it.position }
                 positions.size shouldBe attempts
                 positions.toSet().size shouldBe attempts // 중복 없음
-                positions.toSet() shouldBe (1L..attempts.toLong()).toSet()
+                positions.toSet() shouldBe (1L..attempts).toSet()
             }
 
             it("만석 상태에서 1건 취소 + 10건 동시 신규 신청 시 최종 enrolledCount는 capacity를 넘지 않는다") {
@@ -162,55 +187,21 @@ class WaitlistConcurrencyTest(
                     ).response.enrollmentId
                 reloadCourse(courseId).enrolledCount shouldBe capacity
 
-                val enrolled = AtomicInteger()
-                val waitlisted = AtomicInteger()
-                val cancelSuccess = AtomicInteger()
-                val duplicate = AtomicInteger()
-                val lockFail = AtomicInteger()
-                val unexpected = AtomicInteger()
-
-                val cancelTask: () -> Unit = {
-                    try {
-                        cancelEnrollmentUseCase.execute(initialEnrollmentId, initialId)
-                        cancelSuccess.incrementAndGet()
-                        Unit
-                    } catch (e: PessimisticLockingFailureException) {
-                        lockFail.incrementAndGet()
-                    } catch (e: Exception) {
-                        unexpected.incrementAndGet()
-                    }
-                }
-
-                val enrollTasks: List<() -> Unit> =
-                    newIds.map { cid ->
-                        {
-                            try {
-                                when (createEnrollmentUseCase.execute(cid, EnrollmentCreateRequest(courseId))) {
-                                    is EnrollmentCreateResult.Enrolled -> enrolled.incrementAndGet()
-                                    is EnrollmentCreateResult.Waitlisted -> waitlisted.incrementAndGet()
-                                }
-                                Unit
-                            } catch (e: DuplicateActiveEnrollmentException) {
-                                duplicate.incrementAndGet()
-                            } catch (e: DataIntegrityViolationException) {
-                                duplicate.incrementAndGet()
-                            } catch (e: PessimisticLockingFailureException) {
-                                lockFail.incrementAndGet()
-                            } catch (e: Exception) {
-                                unexpected.incrementAndGet()
-                            }
-                        }
-                    }
+                val enrollCounters = EnrollCounters()
+                val cancelCounters = CancelCounters()
+                val cancelTask = buildCancelTask(initialEnrollmentId, initialId, cancelCounters)
+                val enrollTasks = newIds.map { buildEnrollTask(it, courseId, enrollCounters) }
 
                 runSimultaneously(listOf(cancelTask) + enrollTasks)
 
-                unexpected.get() shouldBe 0
-                cancelSuccess.get() shouldBe 1
-                enrolled.get() + waitlisted.get() + duplicate.get() + lockFail.get() shouldBe newAttempts
+                enrollCounters.unexpected.get() shouldBe 0
+                cancelCounters.unexpected.get() shouldBe 0
+                cancelCounters.success.get() shouldBe 1
+                enrollCounters.totalExpectedFailuresAndResults() shouldBe newAttempts
 
                 val finalCourse = reloadCourse(courseId)
                 finalCourse.enrolledCount shouldBeLessThanOrEqual capacity
-                activeEnrollmentCount(courseId) shouldBe finalCourse.enrolledCount.toLong()
+                activeEnrollmentCount(courseId) shouldBe finalCourse.enrolledCount
             }
 
             it("대기 10명 상태에서 5건 동시 취소 시 정확히 5명만 promote되고 waitlist 5건이 남는다") {
@@ -233,39 +224,23 @@ class WaitlistConcurrencyTest(
                 reloadCourse(courseId).enrolledCount shouldBe capacity
                 waitlistCount(courseId) shouldBe waitingCount.toLong()
 
-                val cancelSuccess = AtomicInteger()
-                val stateFail = AtomicInteger()
-                val lockFail = AtomicInteger()
-                val unexpected = AtomicInteger()
-
-                val cancelTasks: List<() -> Unit> =
-                    enrolledIds.zip(initialIds).map { (enrId, cid) ->
-                        {
-                            try {
-                                cancelEnrollmentUseCase.execute(enrId, cid)
-                                cancelSuccess.incrementAndGet()
-                                Unit
-                            } catch (e: PessimisticLockingFailureException) {
-                                lockFail.incrementAndGet()
-                            } catch (e: Exception) {
-                                unexpected.incrementAndGet()
-                            }
-                        }
+                val counters = CancelCounters()
+                val cancelTasks =
+                    enrolledIds.zip(initialIds).map { (enrollmentId, classmateId) ->
+                        buildCancelTask(enrollmentId, classmateId, counters)
                     }
 
                 runSimultaneously(cancelTasks)
 
-                unexpected.get() shouldBe 0
-                stateFail.get() shouldBe 0
-                cancelSuccess.get() shouldBe capacity
+                counters.unexpected.get() shouldBe 0
+                counters.lockFail.get() shouldBe 0
+                counters.success.get() shouldBe capacity
 
-                // 5명 promote → enrolledCount는 capacity 유지
                 val finalCourse = reloadCourse(courseId)
                 finalCourse.enrolledCount shouldBe capacity
-                activeEnrollmentCount(courseId) shouldBe capacity.toLong()
+                activeEnrollmentCount(courseId) shouldBe capacity
 
-                // waitlist는 5건 남음 (10 - 5 promote)
-                waitlistCount(courseId) shouldBe (waitingCount - capacity).toLong()
+                waitlistCount(courseId) shouldBe (waitingCount - capacity)
 
                 // 남은 waitlist의 position은 처음 5건이 빠진 뒤의 연속 영역이어야 함 (FIFO 보장)
                 val remaining =
@@ -277,7 +252,29 @@ class WaitlistConcurrencyTest(
                         .sorted()
                 remaining.size shouldBe (waitingCount - capacity)
                 // 처음 5개(position 1~5)가 promote되어 사라졌고 6~10이 남아 있음
-                remaining shouldBe (capacity + 1L..waitingCount.toLong()).toList()
+                remaining shouldBe (capacity + 1L..waitingCount).toList()
             }
         }
-    })
+    }) {
+    private class EnrollCounters {
+        val enrolled = AtomicInteger()
+        val waitlisted = AtomicInteger()
+        val duplicate = AtomicInteger()
+        val dataIntegrity = AtomicInteger()
+        val lockFail = AtomicInteger()
+        val unexpected = AtomicInteger()
+
+        fun totalExpectedFailuresAndResults(): Int =
+            enrolled.get() +
+                waitlisted.get() +
+                duplicate.get() +
+                dataIntegrity.get() +
+                lockFail.get()
+    }
+
+    private class CancelCounters {
+        val success = AtomicInteger()
+        val lockFail = AtomicInteger()
+        val unexpected = AtomicInteger()
+    }
+}
