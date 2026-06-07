@@ -4,13 +4,15 @@ import com.liveklass.domain.classmate.domain.repository.ClassmateReader
 import com.liveklass.domain.course.domain.repository.CourseReader
 import com.liveklass.domain.course.fixture.CourseTestFixture
 import com.liveklass.domain.enrollment.application.dto.request.EnrollmentCreateRequest
-import com.liveklass.domain.enrollment.application.exception.CapacityExceededException
+import com.liveklass.domain.enrollment.application.dto.response.EnrollmentCreateResult
 import com.liveklass.domain.enrollment.application.exception.DuplicateActiveEnrollmentException
 import com.liveklass.domain.enrollment.application.exception.EnrollmentClassmateNotFoundException
 import com.liveklass.domain.enrollment.application.exception.EnrollmentCourseNotFoundException
 import com.liveklass.domain.enrollment.application.exception.InvalidEnrollmentStateTransitionException
 import com.liveklass.domain.enrollment.domain.entity.Enrollment
+import com.liveklass.domain.enrollment.domain.entity.Waitlist
 import com.liveklass.domain.enrollment.domain.enums.EnrollmentStatus
+import com.liveklass.domain.enrollment.domain.port.WaitlistPort
 import com.liveklass.domain.enrollment.domain.repository.EnrollmentRepository
 import com.liveklass.domain.enrollment.fixture.EnrollmentTestFixture
 import io.kotest.assertions.throwables.shouldThrow
@@ -28,25 +30,27 @@ class CreateEnrollmentUseCaseTest :
         val enrollmentRepository = mockk<EnrollmentRepository>()
         val courseReader = mockk<CourseReader>()
         val classmateReader = mockk<ClassmateReader>()
-        val useCase = CreateEnrollmentUseCase(enrollmentRepository, courseReader, classmateReader)
+        val waitlistPort = mockk<WaitlistPort>(relaxed = true)
+        val useCase = CreateEnrollmentUseCase(enrollmentRepository, courseReader, classmateReader, waitlistPort)
 
         val classmateId = 2L
         val courseId = 1L
         val request = EnrollmentCreateRequest(courseId = courseId)
 
         beforeTest {
-            clearMocks(enrollmentRepository, courseReader, classmateReader)
+            clearMocks(enrollmentRepository, courseReader, classmateReader, waitlistPort)
         }
 
         describe("execute") {
             it("클래스메이트가 존재하지 않으면 예외를 던진다") {
+                val openCourse = CourseTestFixture.createCourse(id = courseId, open = true)
+                every { courseReader.findByIdWithLock(courseId) } returns openCourse
                 every { classmateReader.existsById(classmateId) } returns false
 
                 shouldThrow<EnrollmentClassmateNotFoundException> {
                     useCase.execute(classmateId, request)
                 }
 
-                verify(exactly = 0) { courseReader.findByIdWithLock(any()) }
                 verify(exactly = 0) { enrollmentRepository.save(any()) }
             }
 
@@ -93,20 +97,26 @@ class CreateEnrollmentUseCaseTest :
                 verify(exactly = 0) { enrollmentRepository.save(any()) }
             }
 
-            it("강의 정원이 가득 찼으면 예외를 던진다") {
+            it("강의 정원이 가득 차면 대기열에 등록되고 enrolledCount는 변하지 않는다") {
                 val fullCourse = CourseTestFixture.createCourse(id = courseId, capacity = 1, open = true)
                 fullCourse.enroll()
+                val waiter = Waitlist.create(courseId = courseId, classmateId = classmateId, position = 1L)
 
                 every { classmateReader.existsById(classmateId) } returns true
                 every { courseReader.findByIdWithLock(courseId) } returns fullCourse
                 every {
                     enrollmentRepository.findByCourseIdAndClassmateId(courseId, classmateId)
                 } returns null
+                every { waitlistPort.exists(courseId, classmateId) } returns false
+                every { waitlistPort.enqueue(courseId, classmateId) } returns waiter
 
-                shouldThrow<CapacityExceededException> {
-                    useCase.execute(classmateId, request)
-                }
+                val result = useCase.execute(classmateId, request)
 
+                (result is EnrollmentCreateResult.Waitlisted) shouldBe true
+                (result as EnrollmentCreateResult.Waitlisted).response.position shouldBe 1L
+                result.response.classmateId shouldBe classmateId
+                result.response.courseId shouldBe courseId
+                fullCourse.enrolledCount shouldBe 1
                 verify(exactly = 0) { enrollmentRepository.save(any()) }
             }
 

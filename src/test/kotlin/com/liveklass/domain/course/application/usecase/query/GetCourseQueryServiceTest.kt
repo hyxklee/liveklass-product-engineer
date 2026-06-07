@@ -5,6 +5,7 @@ import com.liveklass.domain.course.application.exception.CourseNotFoundException
 import com.liveklass.domain.course.domain.enums.CourseStatus
 import com.liveklass.domain.course.domain.repository.CourseRepository
 import com.liveklass.domain.enrollment.domain.repository.EnrollmentReader
+import com.liveklass.domain.enrollment.domain.repository.WaitlistReader
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.clearMocks
@@ -20,10 +21,12 @@ class GetCourseQueryServiceTest :
         val courseRepository = mockk<CourseRepository>()
         val classmateReader = mockk<ClassmateReader>()
         val enrollmentReader = mockk<EnrollmentReader>()
-        val queryService = GetCourseQueryService(courseRepository, classmateReader, enrollmentReader)
+        val waitlistReader = mockk<WaitlistReader>(relaxed = true)
+        val queryService =
+            GetCourseQueryService(courseRepository, classmateReader, enrollmentReader, waitlistReader)
 
         beforeTest {
-            clearMocks(courseRepository, classmateReader, enrollmentReader)
+            clearMocks(courseRepository, classmateReader, enrollmentReader, waitlistReader)
         }
 
         describe("getDetail") {
