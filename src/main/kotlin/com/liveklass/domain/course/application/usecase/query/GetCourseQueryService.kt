@@ -111,6 +111,7 @@ class GetCourseQueryService(
 
     private fun Enrollment.toCourseEnrollmentResponse(classmateNameById: Map<Long, String>): CourseEnrollmentResponse =
         CourseEnrollmentResponse(
+            enrollmentId = id,
             courseId = courseId,
             classmateId = classmateId,
             classmateName = classmateNameById.getValue(classmateId),

@@ -47,7 +47,11 @@ class CancelEnrollmentUseCase(
 
         return EnrollmentStatusResponse(
             enrollmentId = enrollment.id,
+            courseId = enrollment.courseId,
+            classmateId = enrollment.classmateId,
             status = enrollment.status,
+            confirmedAt = enrollment.confirmedAt,
+            cancelledAt = enrollment.cancelledAt,
         )
     }
 }
