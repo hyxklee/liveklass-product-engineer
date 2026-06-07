@@ -52,6 +52,13 @@ class CreateEnrollmentUseCase(
         course.enroll()
 
         val savedEnrollment = enrollmentRepository.save(enrollment)
-        return EnrollmentCreateResponse(enrollmentId = savedEnrollment.id)
+        return EnrollmentCreateResponse(
+            enrollmentId = savedEnrollment.id,
+            courseId = savedEnrollment.courseId,
+            classmateId = savedEnrollment.classmateId,
+            status = savedEnrollment.status,
+            confirmedAt = savedEnrollment.confirmedAt,
+            cancelledAt = savedEnrollment.cancelledAt,
+        )
     }
 }
