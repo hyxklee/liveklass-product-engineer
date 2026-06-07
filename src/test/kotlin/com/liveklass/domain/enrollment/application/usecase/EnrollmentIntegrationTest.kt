@@ -9,8 +9,8 @@ import com.liveklass.domain.course.fixture.CourseTestFixture
 import com.liveklass.domain.creator.domain.repository.CreatorRepository
 import com.liveklass.domain.creator.fixture.CreatorTestFixture
 import com.liveklass.domain.enrollment.application.dto.request.EnrollmentCreateRequest
+import com.liveklass.domain.enrollment.application.dto.response.EnrollmentCreateResult
 import com.liveklass.domain.enrollment.application.exception.CancellationPeriodExpiredException
-import com.liveklass.domain.enrollment.application.exception.CapacityExceededException
 import com.liveklass.domain.enrollment.application.exception.DuplicateActiveEnrollmentException
 import com.liveklass.domain.enrollment.application.exception.EnrollmentAccessDeniedException
 import com.liveklass.domain.enrollment.application.exception.EnrollmentClassmateNotFoundException
@@ -22,9 +22,9 @@ import com.liveklass.domain.enrollment.application.usecase.command.CreateEnrollm
 import com.liveklass.domain.enrollment.application.usecase.query.GetEnrollmentQueryService
 import com.liveklass.domain.enrollment.domain.enums.EnrollmentStatus
 import com.liveklass.domain.enrollment.domain.repository.EnrollmentRepository
+import com.liveklass.domain.enrollment.domain.repository.WaitlistRepository
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
-import io.kotest.extensions.spring.SpringExtension
 import io.kotest.matchers.shouldBe
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
@@ -32,6 +32,9 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.data.repository.findByIdOrNull
 import java.time.LocalDateTime
+
+private val EnrollmentCreateResult.enrollmentId: Long
+    get() = (this as EnrollmentCreateResult.Enrolled).response.enrollmentId
 
 @Import(TestcontainersConfiguration::class)
 @SpringBootTest
@@ -44,12 +47,14 @@ class EnrollmentIntegrationTest(
     private val courseRepository: CourseRepository,
     private val classmateRepository: ClassmateRepository,
     private val creatorRepository: CreatorRepository,
+    private val waitlistRepository: WaitlistRepository,
 ) : DescribeSpec({
         beforeTest {
             enrollmentRepository.deleteAll()
             courseRepository.deleteAll()
             classmateRepository.deleteAll()
             creatorRepository.deleteAll()
+            waitlistRepository.deleteAll()
         }
 
         fun saveCreatorId(name: String = "이강혁"): Long =
@@ -125,7 +130,7 @@ class EnrollmentIntegrationTest(
                 reloadCourse(courseId).enrolledCount shouldBe 0
             }
 
-            it("정원이 가득 찬 강의에는 신청할 수 없고 정원이 유지된다") {
+            it("정원이 가득 차면 대기열에 등록되고 enrolledCount는 유지된다") {
                 val creatorId = saveCreatorId()
                 val firstClassmate = saveClassmateId(name = "선신청자")
                 val secondClassmate = saveClassmateId(name = "후신청자")
@@ -133,10 +138,11 @@ class EnrollmentIntegrationTest(
 
                 createEnrollmentUseCase.execute(firstClassmate, EnrollmentCreateRequest(courseId))
 
-                shouldThrow<CapacityExceededException> {
-                    createEnrollmentUseCase.execute(secondClassmate, EnrollmentCreateRequest(courseId))
-                }
+                val result = createEnrollmentUseCase.execute(secondClassmate, EnrollmentCreateRequest(courseId))
 
+                (result is EnrollmentCreateResult.Waitlisted) shouldBe true
+                (result as EnrollmentCreateResult.Waitlisted).response.position shouldBe 1L
+                result.response.classmateId shouldBe secondClassmate
                 reloadCourse(courseId).enrolledCount shouldBe 1
                 enrollmentRepository.count() shouldBe 1
             }

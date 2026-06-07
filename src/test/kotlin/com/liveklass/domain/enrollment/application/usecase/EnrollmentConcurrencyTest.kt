@@ -9,7 +9,7 @@ import com.liveklass.domain.course.fixture.CourseTestFixture
 import com.liveklass.domain.creator.domain.repository.CreatorRepository
 import com.liveklass.domain.creator.fixture.CreatorTestFixture
 import com.liveklass.domain.enrollment.application.dto.request.EnrollmentCreateRequest
-import com.liveklass.domain.enrollment.application.exception.CapacityExceededException
+import com.liveklass.domain.enrollment.application.dto.response.EnrollmentCreateResult
 import com.liveklass.domain.enrollment.application.exception.DuplicateActiveEnrollmentException
 import com.liveklass.domain.enrollment.application.exception.InvalidEnrollmentStateTransitionException
 import com.liveklass.domain.enrollment.application.usecase.command.CancelEnrollmentUseCase
@@ -29,6 +29,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.system.measureTimeMillis
+
+private val EnrollmentCreateResult.enrollmentId: Long
+    get() = (this as EnrollmentCreateResult.Enrolled).response.enrollmentId
 
 @Import(TestcontainersConfiguration::class)
 @SpringBootTest
@@ -110,10 +113,10 @@ class EnrollmentConcurrencyTest(
         ): () -> Unit =
             {
                 try {
-                    createEnrollmentUseCase.execute(classmateId, EnrollmentCreateRequest(courseId))
-                    counters.success.incrementAndGet()
-                } catch (e: CapacityExceededException) {
-                    counters.capacityFail.incrementAndGet()
+                    when (createEnrollmentUseCase.execute(classmateId, EnrollmentCreateRequest(courseId))) {
+                        is EnrollmentCreateResult.Enrolled -> counters.enrolled.incrementAndGet()
+                        is EnrollmentCreateResult.Waitlisted -> counters.waitlisted.incrementAndGet()
+                    }
                 } catch (e: DuplicateActiveEnrollmentException) {
                     counters.duplicateFail.incrementAndGet()
                 } catch (e: DataIntegrityViolationException) {
@@ -181,7 +184,7 @@ class EnrollmentConcurrencyTest(
         }
 
         describe("CreateEnrollmentUseCase 동시 신청") {
-            it("정원이 5명인 강의에 50건이 동시 신청되어도 정원을 초과하지 않는다") {
+            it("정원이 5명인 강의에 50건이 동시 신청되어도 정원을 초과하지 않고 나머지는 대기열로 간다") {
                 val capacity = 5
                 val attempts = 50
                 val creatorId = saveCreatorId()
@@ -191,13 +194,14 @@ class EnrollmentConcurrencyTest(
                 val result = runConcurrentEnroll(classmateIds, courseId)
 
                 result.unexpectedFail shouldBe 0
-                result.success shouldBe capacity
-                result.success + result.capacityFail + result.duplicateFail + result.lockFail shouldBe attempts
+                result.enrolled shouldBe capacity
+                result.waitlisted shouldBe (attempts - capacity)
+                result.enrolled + result.waitlisted + result.duplicateFail + result.lockFail shouldBe attempts
                 reloadCourse(courseId).enrolledCount shouldBe capacity
                 activeEnrollmentCount(courseId) shouldBe capacity.toLong()
             }
 
-            it("정원 하나 남은 강의에 100건이 동시 신청되어도 1명만 성공한다") {
+            it("정원 하나 남은 강의에 100건이 동시 신청되어도 1명만 신청되고 나머지는 대기열로 간다") {
                 val capacity = 1
                 val attempts = 100
                 val creatorId = saveCreatorId()
@@ -207,8 +211,9 @@ class EnrollmentConcurrencyTest(
                 val result = runConcurrentEnroll(classmateIds, courseId)
 
                 result.unexpectedFail shouldBe 0
-                result.success shouldBe capacity
-                result.success + result.capacityFail + result.duplicateFail + result.lockFail shouldBe attempts
+                result.enrolled shouldBe capacity
+                result.waitlisted shouldBe (attempts - capacity)
+                result.enrolled + result.waitlisted + result.duplicateFail + result.lockFail shouldBe attempts
                 reloadCourse(courseId).enrolledCount shouldBe capacity
                 activeEnrollmentCount(courseId) shouldBe capacity.toLong()
             }
@@ -223,13 +228,13 @@ class EnrollmentConcurrencyTest(
                 val result = runConcurrentEnroll(classmateIds, courseId, doneTimeoutSec = 180)
 
                 val total =
-                    result.success + result.capacityFail + result.duplicateFail +
+                    result.enrolled + result.waitlisted + result.duplicateFail +
                         result.lockFail + result.unexpectedFail
 
                 total shouldBe attempts
-                result.success shouldBeLessThanOrEqual capacity
-                reloadCourse(courseId).enrolledCount shouldBe result.success
-                activeEnrollmentCount(courseId) shouldBe result.success.toLong()
+                result.enrolled shouldBeLessThanOrEqual capacity
+                reloadCourse(courseId).enrolledCount shouldBe result.enrolled
+                activeEnrollmentCount(courseId) shouldBe result.enrolled.toLong()
             }
 
             it("같은 클래스메이트의 동시 신청은 한 번만 성공하고 row 1건만 유지된다") {
@@ -242,8 +247,9 @@ class EnrollmentConcurrencyTest(
                 val result = runConcurrentEnroll(ids, courseId)
 
                 result.unexpectedFail shouldBe 0
-                result.success shouldBe 1
-                result.success + result.duplicateFail + result.lockFail shouldBe attempts
+                result.enrolled shouldBe 1
+                result.waitlisted shouldBe 0
+                result.enrolled + result.duplicateFail + result.lockFail shouldBe attempts
                 reloadCourse(courseId).enrolledCount shouldBe 1
                 activeEnrollmentCount(courseId) shouldBe 1L
                 enrollmentRepository.findAll().count { it.courseId == courseId } shouldBe 1
@@ -312,8 +318,8 @@ class EnrollmentConcurrencyTest(
                 val cancelTotal =
                     cancelCounters.success.get() + cancelCounters.stateFail.get() + cancelCounters.lockFail.get()
                 val enrollTotal =
-                    enrollCounters.success.get() +
-                        enrollCounters.capacityFail.get() +
+                    enrollCounters.enrolled.get() +
+                        enrollCounters.waitlisted.get() +
                         enrollCounters.duplicateFail.get() +
                         enrollCounters.lockFail.get()
                 cancelTotal shouldBe createdIds.size
@@ -322,15 +328,12 @@ class EnrollmentConcurrencyTest(
                 val finalCourse = reloadCourse(courseId)
                 finalCourse.enrolledCount shouldBeLessThanOrEqual capacity
                 activeEnrollmentCount(courseId) shouldBe finalCourse.enrolledCount.toLong()
-
-                finalCourse.enrolledCount shouldBe
-                    (capacity - cancelCounters.success.get() + enrollCounters.success.get())
             }
         }
     }) {
     private data class EnrollResult(
-        val success: Int,
-        val capacityFail: Int,
+        val enrolled: Int,
+        val waitlisted: Int,
         val duplicateFail: Int,
         val lockFail: Int,
         val unexpectedFail: Int,
@@ -346,16 +349,16 @@ class EnrollmentConcurrencyTest(
     )
 
     private class EnrollCounters {
-        val success = AtomicInteger()
-        val capacityFail = AtomicInteger()
+        val enrolled = AtomicInteger()
+        val waitlisted = AtomicInteger()
         val duplicateFail = AtomicInteger()
         val lockFail = AtomicInteger()
         val unexpectedFail = AtomicInteger()
 
         fun toResult(elapsedMs: Long): EnrollResult =
             EnrollResult(
-                success = success.get(),
-                capacityFail = capacityFail.get(),
+                enrolled = enrolled.get(),
+                waitlisted = waitlisted.get(),
                 duplicateFail = duplicateFail.get(),
                 lockFail = lockFail.get(),
                 unexpectedFail = unexpectedFail.get(),
