@@ -100,90 +100,85 @@ class EnrollmentConcurrencyTest(
             executor.awaitTermination(30, TimeUnit.SECONDS) shouldBe true
         }
 
+        /**
+         * 수강신청 task 빌더
+         */
         fun buildEnrollTask(
             classmateId: Long,
             courseId: Long,
-            success: AtomicInteger,
-            capacityFail: AtomicInteger,
-            duplicateFail: AtomicInteger,
-            lockFail: AtomicInteger,
-            unexpectedFail: AtomicInteger,
+            counters: EnrollCounters,
         ): () -> Unit =
             {
                 try {
                     createEnrollmentUseCase.execute(classmateId, EnrollmentCreateRequest(courseId))
-                    success.incrementAndGet()
-                    Unit
+                    counters.success.incrementAndGet()
                 } catch (e: CapacityExceededException) {
-                    capacityFail.incrementAndGet()
+                    counters.capacityFail.incrementAndGet()
                 } catch (e: DuplicateActiveEnrollmentException) {
-                    duplicateFail.incrementAndGet()
+                    counters.duplicateFail.incrementAndGet()
                 } catch (e: DataIntegrityViolationException) {
-                    duplicateFail.incrementAndGet()
+                    counters.duplicateFail.incrementAndGet()
                 } catch (e: PessimisticLockingFailureException) {
-                    lockFail.incrementAndGet()
+                    counters.lockFail.incrementAndGet()
                 } catch (e: Exception) {
-                    unexpectedFail.incrementAndGet()
+                    counters.unexpectedFail.incrementAndGet()
                 }
             }
 
+        /**
+         * 동시 수강신청 테스트 헬퍼 메서드
+         */
         fun runConcurrentEnroll(
             classmateIds: List<Long>,
             courseId: Long,
             doneTimeoutSec: Long = 60,
         ): EnrollResult {
-            val success = AtomicInteger()
-            val capacityFail = AtomicInteger()
-            val duplicateFail = AtomicInteger()
-            val lockFail = AtomicInteger()
-            val unexpectedFail = AtomicInteger()
+            val counters = EnrollCounters()
+            val tasks = classmateIds.map { buildEnrollTask(it, courseId, counters) }
 
-            val tasks =
-                classmateIds.map { classmateId ->
-                    buildEnrollTask(
-                        classmateId,
-                        courseId,
-                        success,
-                        capacityFail,
-                        duplicateFail,
-                        lockFail,
-                        unexpectedFail,
-                    )
-                }
-
+            // elapsedMs: 동시 신청 처리 소요 시간 확인용
             val elapsedMs = measureTimeMillis { runSimultaneously(tasks, doneTimeoutSec = doneTimeoutSec) }
 
-            return EnrollResult(
-                success = success.get(),
-                capacityFail = capacityFail.get(),
-                duplicateFail = duplicateFail.get(),
-                lockFail = lockFail.get(),
-                unexpectedFail = unexpectedFail.get(),
-                elapsedMs = elapsedMs,
-            )
+            return counters.toResult(elapsedMs)
         }
 
+        /**
+         * 수강 취소 task 빌더
+         */
         fun buildCancelTask(
             enrollmentId: Long,
             classmateId: Long,
-            success: AtomicInteger,
-            stateFail: AtomicInteger,
-            lockFail: AtomicInteger,
-            unexpectedFail: AtomicInteger,
+            counters: CancelCounters,
         ): () -> Unit =
             {
                 try {
                     cancelEnrollmentUseCase.execute(enrollmentId, classmateId)
-                    success.incrementAndGet()
-                    Unit
+                    counters.success.incrementAndGet()
                 } catch (e: InvalidEnrollmentStateTransitionException) {
-                    stateFail.incrementAndGet()
+                    counters.stateFail.incrementAndGet()
                 } catch (e: PessimisticLockingFailureException) {
-                    lockFail.incrementAndGet()
+                    counters.lockFail.incrementAndGet()
                 } catch (e: Exception) {
-                    unexpectedFail.incrementAndGet()
+                    counters.unexpectedFail.incrementAndGet()
                 }
             }
+
+        /**
+         * 동시 수강 취소 테스트 헬퍼 메서드
+         */
+        fun runConcurrentCancel(
+            enrollmentId: Long,
+            classmateId: Long,
+            attempts: Int,
+            doneTimeoutSec: Long = 60,
+        ): CancelResult {
+            val counters = CancelCounters()
+            val tasks = List(attempts) { buildCancelTask(enrollmentId, classmateId, counters) }
+
+            runSimultaneously(tasks, doneTimeoutSec = doneTimeoutSec)
+
+            return counters.toResult()
+        }
 
         describe("CreateEnrollmentUseCase 동시 신청") {
             it("정원이 5명인 강의에 50건이 동시 신청되어도 정원을 초과하지 않는다") {
@@ -270,21 +265,11 @@ class EnrollmentConcurrencyTest(
 
                 reloadCourse(courseId).enrolledCount shouldBe 1
 
-                val success = AtomicInteger()
-                val stateFail = AtomicInteger()
-                val lockFail = AtomicInteger()
-                val unexpectedFail = AtomicInteger()
+                val result = runConcurrentCancel(enrollmentId, classmateId, cancelAttempts)
 
-                val tasks =
-                    List(cancelAttempts) {
-                        buildCancelTask(enrollmentId, classmateId, success, stateFail, lockFail, unexpectedFail)
-                    }
-
-                runSimultaneously(tasks)
-
-                unexpectedFail.get() shouldBe 0
-                success.get() shouldBe 1
-                success.get() + stateFail.get() + lockFail.get() shouldBe cancelAttempts
+                result.unexpectedFail shouldBe 0
+                result.success shouldBe 1
+                result.success + result.stateFail + result.lockFail shouldBe cancelAttempts
                 reloadCourse(courseId).enrolledCount shouldBe 0
                 (enrollmentRepository.findByIdOrNull(enrollmentId) ?: error("enrollment not found")).status shouldBe
                     EnrollmentStatus.CANCELLED
@@ -306,52 +291,31 @@ class EnrollmentConcurrencyTest(
                     }
                 reloadCourse(courseId).enrolledCount shouldBe capacity
 
-                val cancelSuccess = AtomicInteger()
-                val cancelStateFail = AtomicInteger()
-                val cancelLockFail = AtomicInteger()
-                val cancelUnexpectedFail = AtomicInteger()
-                val enrollSuccess = AtomicInteger()
-                val enrollCapacityFail = AtomicInteger()
-                val enrollDuplicateFail = AtomicInteger()
-                val enrollLockFail = AtomicInteger()
-                val enrollUnexpectedFail = AtomicInteger()
+                val cancelCounters = CancelCounters()
+                val enrollCounters = EnrollCounters()
 
                 val cancelTasks =
                     createdIds.zip(existingIds).map { (enrollmentId, classmateId) ->
-                        buildCancelTask(
-                            enrollmentId,
-                            classmateId,
-                            cancelSuccess,
-                            cancelStateFail,
-                            cancelLockFail,
-                            cancelUnexpectedFail,
-                        )
+                        buildCancelTask(enrollmentId, classmateId, cancelCounters)
                     }
 
                 val enrollTasks =
                     newIds.map { classmateId ->
-                        buildEnrollTask(
-                            classmateId,
-                            courseId,
-                            enrollSuccess,
-                            enrollCapacityFail,
-                            enrollDuplicateFail,
-                            enrollLockFail,
-                            enrollUnexpectedFail,
-                        )
+                        buildEnrollTask(classmateId, courseId, enrollCounters)
                     }
 
                 runSimultaneously(cancelTasks + enrollTasks)
 
-                cancelUnexpectedFail.get() shouldBe 0
-                enrollUnexpectedFail.get() shouldBe 0
+                cancelCounters.unexpectedFail.get() shouldBe 0
+                enrollCounters.unexpectedFail.get() shouldBe 0
 
-                val cancelTotal = cancelSuccess.get() + cancelStateFail.get() + cancelLockFail.get()
+                val cancelTotal =
+                    cancelCounters.success.get() + cancelCounters.stateFail.get() + cancelCounters.lockFail.get()
                 val enrollTotal =
-                    enrollSuccess.get() +
-                        enrollCapacityFail.get() +
-                        enrollDuplicateFail.get() +
-                        enrollLockFail.get()
+                    enrollCounters.success.get() +
+                        enrollCounters.capacityFail.get() +
+                        enrollCounters.duplicateFail.get() +
+                        enrollCounters.lockFail.get()
                 cancelTotal shouldBe createdIds.size
                 enrollTotal shouldBe newAttempts
 
@@ -359,7 +323,8 @@ class EnrollmentConcurrencyTest(
                 finalCourse.enrolledCount shouldBeLessThanOrEqual capacity
                 activeEnrollmentCount(courseId) shouldBe finalCourse.enrolledCount.toLong()
 
-                finalCourse.enrolledCount shouldBe (capacity - cancelSuccess.get() + enrollSuccess.get())
+                finalCourse.enrolledCount shouldBe
+                    (capacity - cancelCounters.success.get() + enrollCounters.success.get())
             }
         }
     }) {
@@ -369,6 +334,47 @@ class EnrollmentConcurrencyTest(
         val duplicateFail: Int,
         val lockFail: Int,
         val unexpectedFail: Int,
+        // elapsedMs: 동시 신청 처리 소요 시간 확인용
         val elapsedMs: Long,
     )
+
+    private data class CancelResult(
+        val success: Int,
+        val stateFail: Int,
+        val lockFail: Int,
+        val unexpectedFail: Int,
+    )
+
+    private class EnrollCounters {
+        val success = AtomicInteger()
+        val capacityFail = AtomicInteger()
+        val duplicateFail = AtomicInteger()
+        val lockFail = AtomicInteger()
+        val unexpectedFail = AtomicInteger()
+
+        fun toResult(elapsedMs: Long): EnrollResult =
+            EnrollResult(
+                success = success.get(),
+                capacityFail = capacityFail.get(),
+                duplicateFail = duplicateFail.get(),
+                lockFail = lockFail.get(),
+                unexpectedFail = unexpectedFail.get(),
+                elapsedMs = elapsedMs,
+            )
+    }
+
+    private class CancelCounters {
+        val success = AtomicInteger()
+        val stateFail = AtomicInteger()
+        val lockFail = AtomicInteger()
+        val unexpectedFail = AtomicInteger()
+
+        fun toResult(): CancelResult =
+            CancelResult(
+                success = success.get(),
+                stateFail = stateFail.get(),
+                lockFail = lockFail.get(),
+                unexpectedFail = unexpectedFail.get(),
+            )
+    }
 }
