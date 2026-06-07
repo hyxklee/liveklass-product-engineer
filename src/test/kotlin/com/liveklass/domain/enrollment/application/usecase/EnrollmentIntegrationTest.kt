@@ -147,6 +147,30 @@ class EnrollmentIntegrationTest(
                 enrollmentRepository.count() shouldBe 1
             }
 
+            it("만석 강의에 순차 신청하면 대기열 position은 신청 순서대로 부여된다") {
+                val creatorId = saveCreatorId()
+                val enrolledClassmate = saveClassmateId(name = "수강생")
+                val firstWaiter = saveClassmateId(name = "대기자-1")
+                val secondWaiter = saveClassmateId(name = "대기자-2")
+                val thirdWaiter = saveClassmateId(name = "대기자-3")
+                val courseId = saveCourse(creatorId, capacity = 1).id
+
+                createEnrollmentUseCase.execute(enrolledClassmate, EnrollmentCreateRequest(courseId))
+
+                val firstResult = createEnrollmentUseCase.execute(firstWaiter, EnrollmentCreateRequest(courseId))
+                val secondResult = createEnrollmentUseCase.execute(secondWaiter, EnrollmentCreateRequest(courseId))
+                val thirdResult = createEnrollmentUseCase.execute(thirdWaiter, EnrollmentCreateRequest(courseId))
+
+                (firstResult as EnrollmentCreateResult.Waitlisted).response.position shouldBe 1L
+                firstResult.response.classmateId shouldBe firstWaiter
+                (secondResult as EnrollmentCreateResult.Waitlisted).response.position shouldBe 2L
+                secondResult.response.classmateId shouldBe secondWaiter
+                (thirdResult as EnrollmentCreateResult.Waitlisted).response.position shouldBe 3L
+                thirdResult.response.classmateId shouldBe thirdWaiter
+                reloadCourse(courseId).enrolledCount shouldBe 1
+                enrollmentRepository.count() shouldBe 1
+            }
+
             it("이미 신청한 강의는 중복으로 수강 신청할 수 없다") {
                 val creatorId = saveCreatorId()
                 val classmateId = saveClassmateId()
