@@ -10,5 +10,10 @@ import org.testcontainers.utility.DockerImageName
 class TestcontainersConfiguration {
     @Bean
     @ServiceConnection
-    fun mysqlContainer(): MySQLContainer = MySQLContainer(DockerImageName.parse("mysql:8.4"))
+    fun mysqlContainer(): MySQLContainer =
+        MySQLContainer(DockerImageName.parse("mysql:8.4"))
+            .withDatabaseName("liveklass_test")
+            .withUsername("test")
+            .withPassword("test")
+            .withReuse(true)
 }
