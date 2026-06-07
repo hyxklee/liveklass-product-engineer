@@ -26,7 +26,7 @@ class CancelWaitlistUseCaseTest :
 
         describe("execute") {
             it("대기열이 존재하지 않으면 예외를 던진다") {
-                every { waitlistPort.findByIdOrNull(waitlistId) } returns null
+                every { waitlistPort.findByIdWithLock(waitlistId) } returns null
 
                 shouldThrow<WaitlistNotFoundException> {
                     useCase.execute(waitlistId, classmateId)
@@ -37,7 +37,7 @@ class CancelWaitlistUseCaseTest :
 
             it("소유자가 아니면 예외를 던진다") {
                 val waiter = createWaitlist(waitlistId, courseId, classmateId)
-                every { waitlistPort.findByIdOrNull(waitlistId) } returns waiter
+                every { waitlistPort.findByIdWithLock(waitlistId) } returns waiter
 
                 shouldThrow<WaitlistAccessDeniedException> {
                     useCase.execute(waitlistId, classmateId = 999L)
@@ -48,7 +48,7 @@ class CancelWaitlistUseCaseTest :
 
             it("대기열 소유자가 취소하면 해당 대기열을 삭제한다") {
                 val waiter = createWaitlist(waitlistId, courseId, classmateId)
-                every { waitlistPort.findByIdOrNull(waitlistId) } returns waiter
+                every { waitlistPort.findByIdWithLock(waitlistId) } returns waiter
 
                 useCase.execute(waitlistId, classmateId)
 

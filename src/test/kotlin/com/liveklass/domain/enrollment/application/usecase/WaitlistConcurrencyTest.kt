@@ -11,7 +11,9 @@ import com.liveklass.domain.creator.fixture.CreatorTestFixture
 import com.liveklass.domain.enrollment.application.dto.request.EnrollmentCreateRequest
 import com.liveklass.domain.enrollment.application.dto.response.EnrollmentCreateResult
 import com.liveklass.domain.enrollment.application.exception.DuplicateActiveEnrollmentException
+import com.liveklass.domain.enrollment.application.exception.WaitlistNotFoundException
 import com.liveklass.domain.enrollment.application.usecase.command.CancelEnrollmentUseCase
+import com.liveklass.domain.enrollment.application.usecase.command.CancelWaitlistUseCase
 import com.liveklass.domain.enrollment.application.usecase.command.CreateEnrollmentUseCase
 import com.liveklass.domain.enrollment.domain.enums.EnrollmentStatus
 import com.liveklass.domain.enrollment.domain.repository.EnrollmentRepository
@@ -34,6 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class WaitlistConcurrencyTest(
     private val createEnrollmentUseCase: CreateEnrollmentUseCase,
     private val cancelEnrollmentUseCase: CancelEnrollmentUseCase,
+    private val cancelWaitlistUseCase: CancelWaitlistUseCase,
     private val enrollmentRepository: EnrollmentRepository,
     private val waitlistRepository: WaitlistRepository,
     private val courseRepository: CourseRepository,
@@ -253,6 +256,61 @@ class WaitlistConcurrencyTest(
                 remaining.size shouldBe (waitingCount - capacity)
                 // 처음 5개(position 1~5)가 promote되어 사라졌고 6~10이 남아 있음
                 remaining shouldBe (capacity + 1L..waitingCount).toList()
+            }
+
+            it("같은 대기열에 대한 자동 승급과 대기 취소가 동시에 요청되면 둘 중 하나만 성공해야 한다") {
+                val creatorId = saveCreatorId()
+                val enrolledClassmateId = saveClassmateIds(1).first()
+                val waiterClassmateId = saveClassmateIds(1).first()
+                val courseId = saveOpenCourse(creatorId, capacity = 1).id
+                val enrollmentId =
+                    (
+                        createEnrollmentUseCase.execute(enrolledClassmateId, EnrollmentCreateRequest(courseId))
+                            as EnrollmentCreateResult.Enrolled
+                    ).response.enrollmentId
+                val waitlistId =
+                    (
+                        createEnrollmentUseCase.execute(waiterClassmateId, EnrollmentCreateRequest(courseId))
+                            as EnrollmentCreateResult.Waitlisted
+                    ).response.waitlistId
+
+                val waitlistCancelSuccess = AtomicInteger()
+                val waitlistCancelNotFound = AtomicInteger()
+                val promotionSuccess = AtomicInteger()
+                val unexpected = AtomicInteger()
+
+                runSimultaneously(
+                    listOf(
+                        {
+                            try {
+                                cancelWaitlistUseCase.execute(waitlistId, waiterClassmateId)
+                                waitlistCancelSuccess.incrementAndGet()
+                            } catch (e: WaitlistNotFoundException) {
+                                waitlistCancelNotFound.incrementAndGet()
+                            } catch (e: Exception) {
+                                unexpected.incrementAndGet()
+                            }
+                        },
+                        {
+                            try {
+                                cancelEnrollmentUseCase.execute(enrollmentId, enrolledClassmateId)
+                                promotionSuccess.incrementAndGet()
+                            } catch (e: Exception) {
+                                unexpected.incrementAndGet()
+                            }
+                        },
+                    ),
+                )
+
+                unexpected.get() shouldBe 0
+                promotionSuccess.get() + waitlistCancelSuccess.get() shouldBe 1
+                promotionSuccess.get() + waitlistCancelSuccess.get() + waitlistCancelNotFound.get() shouldBe 2
+
+                if (promotionSuccess.get() == 1) {
+                    enrollmentRepository
+                        .findAll()
+                        .count { it.courseId == courseId && it.classmateId == waiterClassmateId } shouldBe 1
+                }
             }
         }
     }) {

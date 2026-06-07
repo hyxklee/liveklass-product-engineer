@@ -32,6 +32,8 @@ class JpaWaitlistAdapter(
         pageable: Pageable,
     ): Page<Waitlist> = waitlistRepository.findAllByClassmateId(classmateId, pageable)
 
+    override fun findByIdWithLock(waitlistId: Long): Waitlist? = waitlistRepository.findByIdWithLock(waitlistId)
+
     override fun findByIdOrNull(waitlistId: Long): Waitlist? = waitlistRepository.findByIdOrNull(waitlistId)
 
     override fun exists(

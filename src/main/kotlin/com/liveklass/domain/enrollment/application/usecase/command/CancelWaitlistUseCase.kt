@@ -1,5 +1,6 @@
 package com.liveklass.domain.enrollment.application.usecase.command
 
+import com.liveklass.domain.enrollment.application.exception.WaitlistAccessDeniedException
 import com.liveklass.domain.enrollment.application.exception.WaitlistNotFoundException
 import com.liveklass.domain.enrollment.domain.port.WaitlistPort
 import org.springframework.stereotype.Service
@@ -14,7 +15,7 @@ class CancelWaitlistUseCase(
         waitlistId: Long,
         classmateId: Long,
     ) {
-        val waiter = waitlistPort.findByIdOrNull(waitlistId) ?: throw WaitlistNotFoundException()
+        val waiter = waitlistPort.findByIdWithLock(waitlistId) ?: throw WaitlistNotFoundException()
         waiter.validateOwnerOrThrow(classmateId)
 
         waitlistPort.remove(waiter.id)

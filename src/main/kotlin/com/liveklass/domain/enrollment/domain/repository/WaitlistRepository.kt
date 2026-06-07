@@ -16,6 +16,11 @@ interface WaitlistRepository :
     WaitlistReader {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(QueryHint(name = "jakarta.persistence.lock.timeout", value = "2000"))
+    @Query("SELECT w FROM Waitlist w WHERE w.id = :id")
+    fun findByIdWithLock(id: Long): Waitlist?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(QueryHint(name = "jakarta.persistence.lock.timeout", value = "2000"))
     fun findFirstByCourseIdOrderByPositionAsc(courseId: Long): Waitlist?
 
     fun existsByCourseIdAndClassmateId(

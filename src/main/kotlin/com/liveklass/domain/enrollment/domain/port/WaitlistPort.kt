@@ -19,6 +19,8 @@ interface WaitlistPort {
         pageable: Pageable,
     ): Page<Waitlist>
 
+    fun findByIdWithLock(waitlistId: Long): Waitlist?
+
     fun findByIdOrNull(waitlistId: Long): Waitlist?
 
     fun exists(
