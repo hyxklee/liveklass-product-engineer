@@ -13,7 +13,6 @@ import jakarta.persistence.Index
 import jakarta.persistence.Table
 import java.time.LocalDateTime
 
-// TODO: Class로 도메인 명칭 수정
 @Entity
 @Table(
     name = "course",

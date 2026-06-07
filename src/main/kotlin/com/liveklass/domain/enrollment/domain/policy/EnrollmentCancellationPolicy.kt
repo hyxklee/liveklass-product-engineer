@@ -4,7 +4,6 @@ import com.liveklass.domain.enrollment.domain.enums.EnrollmentStatus
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-// todo: 더 직관적으로 리팩토링
 object EnrollmentCancellationPolicy {
     /**
      * 결제 확정 후 취소 가능 기간 (일 단위, 경계일 23:59:59까지 허용)
