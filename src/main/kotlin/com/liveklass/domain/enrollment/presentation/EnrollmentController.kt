@@ -11,10 +11,12 @@ import com.liveklass.domain.enrollment.application.usecase.query.GetEnrollmentQu
 import com.liveklass.global.common.response.CommonResponse
 import com.liveklass.global.common.response.PageResponse
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Positive
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.data.web.PageableDefault
 import org.springframework.http.ResponseEntity
+import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@Validated
 @RequestMapping("/enrollments")
 class EnrollmentController(
     private val createEnrollmentUseCase: CreateEnrollmentUseCase,
@@ -34,7 +37,7 @@ class EnrollmentController(
 ) {
     @PostMapping
     fun create(
-        @RequestParam classmateId: Long,
+        @RequestParam @Positive classmateId: Long,
         @RequestBody @Valid request: EnrollmentCreateRequest,
     ): ResponseEntity<CommonResponse<EnrollmentCreateResponse>> {
         val response = createEnrollmentUseCase.execute(classmateId, request)
@@ -46,8 +49,8 @@ class EnrollmentController(
 
     @PatchMapping("/{enrollmentId}/confirm")
     fun confirm(
-        @PathVariable enrollmentId: Long,
-        @RequestParam classmateId: Long,
+        @PathVariable @Positive enrollmentId: Long,
+        @RequestParam @Positive classmateId: Long,
     ): ResponseEntity<CommonResponse<EnrollmentStatusResponse>> {
         val response = confirmEnrollmentUseCase.execute(enrollmentId, classmateId)
 
@@ -58,8 +61,8 @@ class EnrollmentController(
 
     @PatchMapping("/{enrollmentId}/cancel")
     fun cancel(
-        @PathVariable enrollmentId: Long,
-        @RequestParam classmateId: Long,
+        @PathVariable @Positive enrollmentId: Long,
+        @RequestParam @Positive classmateId: Long,
     ): ResponseEntity<CommonResponse<EnrollmentStatusResponse>> {
         val response = cancelEnrollmentUseCase.execute(enrollmentId, classmateId)
 
@@ -70,7 +73,7 @@ class EnrollmentController(
 
     @GetMapping
     fun getMyEnrollments(
-        @RequestParam classmateId: Long,
+        @RequestParam @Positive classmateId: Long,
         @PageableDefault(size = 20, sort = ["id"], direction = Sort.Direction.DESC) pageable: Pageable,
     ): ResponseEntity<CommonResponse<PageResponse<EnrollmentResponse>>> {
         val response = getEnrollmentQueryService.getMyEnrollments(classmateId, pageable)
