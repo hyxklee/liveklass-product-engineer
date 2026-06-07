@@ -14,4 +14,5 @@ enum class CourseResponseCode(
     COURSE_LIST_FETCHED(10103, HttpStatus.OK, "강의 목록을 조회했습니다."),
     COURSE_FETCHED(10104, HttpStatus.OK, "강의 상세를 조회했습니다."),
     COURSE_ENROLLMENTS_FETCHED(10105, HttpStatus.OK, "강의별 수강생 목록을 조회했습니다."),
+    COURSE_WAITLISTS_FETCHED(10106, HttpStatus.OK, "강의별 대기열 목록을 조회했습니다."),
 }

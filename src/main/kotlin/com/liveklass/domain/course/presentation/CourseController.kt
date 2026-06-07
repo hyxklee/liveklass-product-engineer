@@ -6,6 +6,7 @@ import com.liveklass.domain.course.application.dto.response.CourseDetailResponse
 import com.liveklass.domain.course.application.dto.response.CourseEnrollmentResponse
 import com.liveklass.domain.course.application.dto.response.CourseStatusResponse
 import com.liveklass.domain.course.application.dto.response.CourseSummaryResponse
+import com.liveklass.domain.course.application.dto.response.CourseWaitlistResponse
 import com.liveklass.domain.course.application.usecase.command.CloseCourseUseCase
 import com.liveklass.domain.course.application.usecase.command.CreateCourseUseCase
 import com.liveklass.domain.course.application.usecase.command.OpenCourseUseCase
@@ -116,5 +117,23 @@ class CourseController(
         return ResponseEntity
             .status(CourseResponseCode.COURSE_ENROLLMENTS_FETCHED.status)
             .body(CommonResponse.success(CourseResponseCode.COURSE_ENROLLMENTS_FETCHED, response))
+    }
+
+    @GetMapping("/{courseId}/waitlists")
+    fun getCourseWaitlists(
+        @PathVariable @Positive courseId: Long,
+        @RequestParam @Positive creatorId: Long,
+        @PageableDefault(size = 20, sort = ["position"], direction = Sort.Direction.ASC) pageable: Pageable,
+    ): ResponseEntity<CommonResponse<PageResponse<CourseWaitlistResponse>>> {
+        val response =
+            getCourseQueryService.getCourseWaitlists(
+                courseId = courseId,
+                creatorId = creatorId,
+                pageable = pageable,
+            )
+
+        return ResponseEntity
+            .status(CourseResponseCode.COURSE_WAITLISTS_FETCHED.status)
+            .body(CommonResponse.success(CourseResponseCode.COURSE_WAITLISTS_FETCHED, response))
     }
 }
